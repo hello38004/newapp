@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Agent App</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#000;font:16px/1.4 Roboto,system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+[hidden]{display:none!important}
+input,button{font:inherit;border-radius:8px;border:1px solid #bbb;padding:12px}
+button{cursor:pointer;background:#000;color:#fff;border:0}
+#login{max-width:360px;margin:0 auto;padding:60px 24px;display:grid;gap:12px}
+#msg{color:#b3261e;min-height:1.4em}
+#app{max-width:480px;margin:0 auto;padding:0 12px 100px}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #000}
+header h1{margin:0 auto;font-size:21px}
+#wa{width:48px;height:48px;border-radius:50%;background:#075e54;padding:0;font-size:13px;font-weight:700}
+#status{font-size:13px;color:#666;margin:8px 0}
+h2{font-size:21px;margin:24px 0 8px}
+.card{border-radius:12px;padding:12px;margin-bottom:16px}
+.card b{display:block;margin-bottom:6px}
+.row{display:flex;gap:6px;align-items:stretch}
+.box{flex:1;background:#fff;text-align:center;padding:12px 2px;font-size:14px}
+.box strong{display:block;font-size:20px;font-weight:500}
+.row button{width:80px}
+.y{background:#fff9c4}.g{background:#dcedc8}.r{background:#ffcdd2}.b{background:#b3e5fc}.n{background:#f4f0ef}
+.item{border:1px solid #ddd;border-radius:10px;padding:10px 12px;margin:8px 0;display:flex;justify-content:space-between;gap:8px}
+.item small{display:block;color:#555}
+.item button{padding:6px 10px;font-size:13px}.acts{display:flex;gap:6px;align-items:center}.item .lf{background:#fff;color:#000;border:1px solid #000}.item .lf.on{background:#b3261e;color:#fff;border-color:#b3261e}
+.wide{width:100%;margin:6px 0}
+#q{width:100%;margin-top:10px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;background:none;color:#6b7280;font-size:12px;padding:14px 0;border-radius:0}
+nav button.on{color:#1e88e5;font-weight:700}
+#add{position:fixed;right:16px;bottom:76px;width:60px;height:60px;border-radius:50%;background:#1452bd;font-size:30px;padding:0}
+form#new{display:grid;gap:8px;margin-top:12px}
+.item{cursor:pointer}.item.one{background:#118a4e}.item.many{background:#f4f800}
+.item .step{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700}
+.step button,.yr button{width:44px;height:44px;border-radius:50%;padding:0;font-size:28px;background:red}
+.step button+b+button,.yr button+b+button{background:green}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.two>*{width:100%}
+.two button{background:#2196f3}select{font:inherit;padding:12px;border-radius:8px}
+.tbl{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;background:#ddd;border:2px solid #ddd}
+.tbl>div{background:#f9f9f9;padding:10px;grid-column:span 2;overflow-wrap:anywhere}.tbl>.half{grid-column:span 3}
+.tbl b{display:block;font-size:18px}
+.bar{position:sticky;bottom:0;background:#fff;padding:10px 0;display:flex;gap:10px}.bar button{flex:1;background:#00f}
+.top{position:sticky;top:0;background:#fff;text-align:center;padding:12px;border-bottom:1px solid #000;font-weight:700}
+#pop{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:24px;z-index:9}
+#pop div{background:#fff;border-radius:8px;padding:24px;width:100%;max-width:360px;display:grid;gap:10px;font-size:18px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1 id="title">Home</h1><button id="wa" aria-label="Share on WhatsApp">WA</button></header>
+  <div id="status"></div>
+  <div id="view"></div>
+  <button id="add" aria-label="Add account">+</button>
+  <nav id="nav"></nav>
+  <div id="pop" hidden><div id="popbox"></div></div>
+</div>
+
+<script src="xlsx.full.min.js"></script>
+<script>
+const SHEET='1UbNoapEYRVxeAW9HIU3YnG3LO3EtFO27Nb-Zf6qQO_4';
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>'₹ '+n.toLocaleString('en-US',{minimumFractionDigits:2})+'/-';
+const sum=(a,k='amt')=>a.reduce((t,x)=>t+x[k],0);
+let rows=load('rows',[]),extra=load('extra',[]),got=load('got',{}),tab='Home',shown=null;
+const month=()=>new Date().getFullYear()+'-'+(new Date().getMonth()+1);
+
+function parseDate(s){
+  if(!s)return null;
+  let m=/Date\((\d+),(\d+),(\d+)/.exec(s);
+  if(m)return new Date(+m[1],+m[2],+m[3]);
+  const d=new Date(String(s).replace(/-(\d\d)$/,'-20$1').replace(/-/g,' '));
+  return isNaN(d)?null:d;
+}
+function accounts(){
+  const now=new Date(),cur=now.getFullYear()*12+now.getMonth();
+  return rows.concat(extra).map(r=>{
+    const d=parseDate(r.due),a={...r,d,den:r.amt,code:r.code||'',mobile:[...queue].reverse().find(o=>o.type==='mobile'&&o.no===acno(r.no))?.mobile||r.mobile||''};
+    a.diff=d?d.getFullYear()*12+d.getMonth()-cur:null;
+    a.term=r.paid>60?120:60;a.mature=r.paid>=a.term;
+    return a;
+  });
+}
+function groups(){
+  const A=accounts(),live=A.filter(a=>!a.mature&&a.d);
+  const half=(h,f)=>live.filter(a=>(a.d.getDate()<=15)===(h===1)&&f(a));
+  const cur=iso(new Date()).slice(0,7),owed=l=>l.map(a=>({...a,amt:totals(a,cur).pending})).filter(a=>a.amt>0);
+  const def=owed(live.filter(a=>a.diff<0));
+  return {all:A,
+    p1:owed(half(1,a=>a.diff===0)),d1:half(1,a=>a.diff>0),
+    p2:owed(half(2,a=>a.diff===0)),d2:half(2,a=>a.diff>0),
+    def,freeze:def.filter(a=>a.diff<=-5),
+    mat:A.filter(a=>a.mature),adv:live.filter(a=>a.diff>1),
+    fresh:A.filter(a=>a.paid<=3)};
+}
+const acno=n=>n.length===11?'0'+n:n;
+const iso=d=>d?new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10):'—';
+let coll=load('coll',{}),prof=load('prof',{}),lots=load('lots',[]),sel={},page=null,q='',filter='all',order='';
+const list=a=>a.length?a.map(x=>`<div class="item" data-open="${esc(x.no)}"><div><b>${esc(x.name)}</b><small>#${esc(acno(x.no))}${x.code?` · Short code ${esc(x.code)}`:''}</small><small>Inst. rs ${x.den} (${x.paid} Inst Paid)</small><small>Next Due Date : ${iso(x.d)}</small></div></div>`).join(''):'<p>No accounts here.</p>';
+const find=no=>accounts().find(a=>a.no===no);
+const pop=h=>{$('popbox').innerHTML=h;$('pop').hidden=false};
+const lotTotal=()=>accounts().reduce((t,a)=>t+a.den*(sel[a.no]||0),0);
+
+const RATES=[['2023-10',6.7],['2023-07',6.5],['2023-04',6.2],['2020-04',5.8],['2019-07',7.2],['2018-10',7.3],['2018-01',6.9],['2017-07',7.1],['2017-04',7.2],['2016-10',7.3],['2016-04',7.4],['2015-04',8.4]];
+const addMonths=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth()+n,1);x.setDate(Math.min(d.getDate(),new Date(x.getFullYear(),x.getMonth()+1,0).getDate()));return x};
+function opening(a,p){
+  const t=a.opened,d=t&&parseDate(t);
+  if(d)return {d,est:false};
+  return {d:a.d?addMonths(a.d,-a.paid):null,est:true};
+}
+let lf=load('lf',{}),queue=load('queue3',[]),api=load('api2',{url:'https://script.google.com/macros/s/AKfycbx0TLRwMISW1NBAzEgS7gT2haVg69xnGWA_Jr4buhCWqZx6y0s6bM33XJVwgu-oQto14g/exec',key:'neemkrolibaba'}),busy=false,lastError='';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+// flat 1% once per missed installment; deadline is the 15th or month end (a day earlier if Sunday)
+function lateFee(a,due){
+  const open=parseDate(a.opened),first=(open||due).getDate()<=15;
+  const end=new Date(due.getFullYear(),due.getMonth()+(first?0:1),first?15:0);
+  if(!first&&end.getDay()===0)end.setDate(end.getDate()-1);
+  return iso(end)<iso(new Date())?a.den/100:0;
+}
+function schedule(a){
+  if(!a.d)return [];
+  return Array.from({length:Math.max(a.term-a.paid,0)},(_,k)=>{
+    const due=addMonths(a.d,k),m=iso(due).slice(0,7),c=(coll[a.no]||[]).find(x=>x.for===m),fee=c?c.fee||0:lateFee(a,due);
+    return {due,m,c,fee,n:a.paid+k+1,on:c?c.by==='Customer':!!lf[a.no]?.[m]};
+  });
+}
+function totals(a,m){
+  const mine=(coll[a.no]||[]).filter(c=>c.d.startsWith(m));
+  const fees=by=>sum(mine.filter(c=>c.by===by),'fee');
+  const pending=schedule(a).filter(x=>!x.c&&x.m<=m).reduce((t,x)=>t+a.den+x.fee,0);
+  return {got:sum(mine,'a'),pending,cust:fees('Customer'),me:fees('Me')};
+}
+function reminders(a){
+  if(!a.d)return '<p>No due date in sheet.</p>';
+  const list=schedule(a);
+  const h=list.map(x=>{const late=x.fee>0,amt=x.c?x.c.a:a.den+(x.on?x.fee:0);
+    return `<div class="item" style="cursor:default${late&&!x.c?';background:#ffcdd2':''}"><span>Inst. ${x.n} · ${iso(x.due)}<small>₹ ${amt}${late?` · Late fee ₹ ${x.fee}${x.on?' (customer)':x.c?' (paid by me)':''}`:''}</small></span><span class="acts">${late?`<button class="lf ${x.on?'on':''}" data-fee="${x.m}" ${x.c?'disabled':''}>Late fee${x.on?' ✓':''}</button>`:''}<button data-inst="${x.m}" ${x.c?'disabled':''}>${x.c?'Collected ✓':'Collected'}</button></span></div>`}).join('');
+  return `<h2>Installment reminder (${list.filter(x=>!x.c).length} remaining)</h2><div id="rem" style="max-height:320px;overflow:auto">${h||'<p>All installments are paid.</p>'}</div>`;
+}
+
+function saveMobile(a,mobile){
+  [...rows,...extra].filter(x=>x.no===a.no).forEach(x=>x.mobile=mobile);
+  save('rows',rows);save('extra',extra);
+  send([{type:'mobile',no:acno(a.no),mobile}]);
+}
+// saving to the spreadsheet: queued first, sent when the script link is reachable
+function send(ops){queue.push(...ops);save('queue3',queue);flush()}
+function notify(ok,msg){
+  if(!ok)pop('Failed: '+esc(msg)+'<button data-do="close">OK</button>');
+}
+function askMobile(a,m){
+  m=String(m).trim();
+  const ten=v=>String(v||'').replace(/\D/g,'').slice(-10),done=()=>{$('pop').hidden=true;saveMobile(a,m);render()};
+  const same=ten(m)?accounts().filter(x=>acno(x.no)!==acno(a.no)&&ten(x.mobile)===ten(m)):[];
+  if(!same.length)return done();
+  pop('This mobile number is already registered with:<br>'+same.map(x=>'<b>'+esc(x.name)+'</b> ('+esc(x.no)+')').join('<br>')+'<button id="ms">Save anyway</button><button data-do="close">Cancel</button>');
+  $('ms').onclick=e=>{e.stopPropagation();done()};
+}
+async function flush(){
+  if(busy||!api.url||!queue.length)return;
+  busy=true;const batch=queue.slice(0,50);let ok=false,v=1,errors=[];
+  try{
+    const res=await fetch(api.url,{method:'POST',keepalive:true,body:JSON.stringify({key:api.key,ops:batch})});
+    const j=await res.json();ok=j.ok;v=j.v||1;errors=j.errors||[];lastError=ok?'':'The script rejected the key.';
+  }catch(e){lastError='Could not reach the script: '+e.message}
+  busy=false;
+  if(ok){
+    const keep=batch.filter(o=>(v<3&&o.type==='aslaas')||(v<2&&o.type==='mobile'));
+    if(keep.some(o=>o.type==='aslaas'))lastError='Deploy the new Code.gs to save Aaslas.';
+    queue.splice(0,batch.length);queue.push(...keep);save('queue3',queue);
+    if(keep.length||v<4)notify(false,'Deploy the new Code.gs as a new version.');
+    else if(errors.length)notify(false,errors.join('; '));
+    else if(!queue.length)notify(true,'Spreadsheet updated.');
+    if(!keep.length)flush();
+  }
+  else notify(false,'Spreadsheet not updated. '+lastError);
+}
+const lotOf=(no,m)=>lots.find(l=>l.id&&l.items.some(i=>i.no===no&&i.months.some(x=>x.m===m)));
+// post office advance rebate: per 100 of denomination, 40 for each 12 advance installments, 10 for a remaining 6 to 11
+const rebate=(den,n)=>den/100*(Math.floor(n/12)*40+(n%12>=6?10:0));
+function makeLot(picked){
+  const date=iso(new Date()),id='LOT-'+date.replace(/-/g,'')+'-'+uid().slice(-4);
+  const items=picked.map(a=>{
+    const no=acno(a.no),n=sel[a.no];
+    const months=schedule(a).filter(x=>!lotOf(no,x.m)).slice(0,n).map(x=>({m:x.m,fee:x.fee,by:x.fee?(x.on?'Customer':'Me'):''}));
+    const fee=months.reduce((t,x)=>t+x.fee,0),reb=rebate(a.den,n-months.filter(x=>x.fee).length);
+    return {no,name:a.name,n,den:a.den,months,fee,reb,amt:a.den*n+fee-reb};
+  });
+  return {id,date,items,total:sum(items,'amt')};
+}
+function detail(){
+  const a=find(page.no),p=prof[a.no]||{},y=page.y,P=a.den,o=opening(a,p),ym=o.d?iso(o.d).slice(0,7):'',rate=ym?RATES.find(x=>ym>=x[0])?.[1]:null,r=rate/400;
+  const mat=Math.round(P*(Math.pow(1+r,y*4)-1)/(1-Math.pow(1+r,-1/3)));
+  const mine=(coll[a.no]||[]).map((c,i)=>({...c,i})).filter(c=>c.d.startsWith(page.m));
+  const t=totals(a,page.m),inr=n=>'₹ '+n.toLocaleString('en-IN');
+  const cell=(l,v,c='')=>`<div class="${c}">${l}<b>${v}</b></div>`;
+  return `<div class="item" style="border:0"><div><h2 style="color:purple;margin:0">${esc(a.name)}</h2><b>#${esc(acno(a.no))}</b></div></div>
+  <div class="tbl">${cell('Monthly RD:',P)}${cell('Month Paid:',a.paid)}${cell('Short Code:',esc(a.code||'—'))}
+  <div class="half">Maturity Time:<div class="step yr" style="display:flex;gap:10px;align-items:center;margin-top:12px"><button data-year="-1">−</button><b>${y} Year</b><button data-year="1">+</button></div></div>
+  <div class="half">Rate: <b>${rate?rate+'%':'—'}</b>Paid Amount:<b>${inr(P*12*y)}</b>Maturity Amount:<b>${rate?inr(mat):'—'}</b></div>
+  ${cell('Mobile Number:',esc(a.mobile||'—'))}${cell('Next Due Date:',iso(a.d))}${cell('Opened On:',o.d?iso(o.d)+(o.est?' (est.)':''):'—')}
+  ${cell('Total Deposited:',money(P*a.paid))}${cell('Aslaas:',esc(p.aslaas||a.aslaas||'—'))}<div></div>
+  <div class="half">Collection month<input type="month" id="cm" value="${page.m}" style="width:100%"></div><div class="half">Collected:<b>${t.got}</b>Pending:<b>${t.pending}</b>Late fee paid by me:<b>${t.me}</b></div></div>
+  ${mine.length?mine.map(c=>`<div class="item"><span>₹ ${c.a}</span><span>${c.d}</span><button data-del="${c.i}">Delete</button></div>`).join(''):'<p style="text-align:center">No collection for this month</p>'}
+  ${reminders(a)}
+  <div class="bar"><button data-do="call">📞 Call</button><button data-do="edit">Edit Profile</button></div>`;
+}
+function lotRows(){
+  let A=accounts(),G=groups();
+  if(filter!=='all'){const ids=new Set((filter==='pending'?G.p1.concat(G.p2):filter==='def'?G.def:G.d1.concat(G.d2)).map(a=>a.no));A=A.filter(a=>ids.has(a.no))}
+  A=A.filter(a=>(a.name+acno(a.no)+a.code).toLowerCase().includes(q));
+  if(order==='name')A.sort((x,y)=>x.name.localeCompare(y.name));
+  if(order==='due')A.sort((x,y)=>(x.d||0)-(y.d||0));
+  if(order==='sel')A.sort((x,y)=>(sel[y.no]||0)-(sel[x.no]||0));
+  const n=Object.keys(sel).length;
+  $('tot').textContent=`Selected Account : ${n}   Total Amount : ${lotTotal()}`;
+  $('go').style.background=n?'#4caf50':'#999';
+  $('res').innerHTML=A.map(a=>{const c=sel[a.no]||0;return `<div class="item ${c>1?'many':c?'one':''}"><div><b>${esc(a.name)}</b><small>#${esc(acno(a.no))}${a.code?` · Short code ${esc(a.code)}`:''}</small><small>Inst. rs ${a.den} (${a.paid} Inst Paid)</small><small>Next Due Date : ${iso(a.d)}</small></div><div class="step"><button data-step="-1" data-no="${esc(a.no)}">−</button><b>${c}</b><button data-step="1" data-no="${esc(a.no)}">+</button></div></div>`}).join('');
+}
+const opts=(o,v)=>o.map(([k,t])=>`<option value="${k}" ${k===v?'selected':''}>${t}</option>`).join('');
+const lotPage=()=>`<div class="top" id="tot" style="white-space:pre-wrap"></div><input id="lq" class="wide" placeholder="Type Here..." value="${esc(q)}">
+<div class="two"><button data-do="clear">CLEAR ALL</button><button data-do="allu">ALL USER</button><select id="fl">${opts([['all','All'],['pending','Pending'],['def','Defaulters'],['dep','Deposited']],filter)}</select><select id="so">${opts([['','Select an item'],['name','Sort by name'],['due','Sort by due date'],['sel','Selected first']],order)}</select></div>
+<div id="res"></div><div class="bar"><button id="go" data-do="start">+ Start Creating Lot</button></div>`;
+const niceDate=v=>{const d=new Date(v+'T00:00'),n=d.getDate();return d.toLocaleString('en-US',{month:'short'})+' '+n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th')+' '+String(d.getFullYear()).slice(2)};
+let lotDay='';
+const lotsPage=()=>{
+  const btn=(act,i,icon,bg)=>`<button data-lot="${act}" data-i="${i}" aria-label="${act}" style="width:44px;height:44px;padding:0;border:0;border-radius:10px;background:${bg};color:#fff;font-size:20px">${icon}</button>`;
+  return '<div style="display:flex;align-items:center"><button onclick="history.back()" aria-label="back" style="border:0;background:none;font-size:28px;color:#1a237e">←</button><h2 style="flex:1;text-align:center;color:#1a237e">View Lot</h2><span style="width:40px"></span></div>'+
+  `<div style="display:flex;gap:8px;align-items:center;padding-bottom:8px">Date <input type="date" data-day value="${lotDay}" style="flex:1"><button data-lot="all">All dates</button></div>`+
+  (lots.some(l=>!lotDay||l.date===lotDay)?lots.map((l,i)=>lotDay&&l.date!==lotDay?'':`<div style="display:flex;align-items:center;gap:6px;padding:14px 0;border-bottom:1px solid #ddd">
+    <div style="flex:1"><b ${l.ref?'':`data-lot="ref" data-i="${i}"`}>${esc(l.ref||'Add ref no.')}</b><br><small>Total: Rs. ${l.total}</small></div>
+    <label style="position:relative;font-size:13px;color:#666">${niceDate(l.date)}<input type="date" data-date="${i}" value="${l.date}" style="position:absolute;inset:0;opacity:0;width:100%"></label>
+    ${l.ref?`${btn('view',i,'👁','#2196f3')}${btn('share',i,'<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="22" fill="#0a2a5e"/><path d="M20 14h-7v17h18v-7M18 27c1-7 5-10 11-10m-4-5 6 5-6 5" fill="none" stroke="#fff" stroke-width="2.5"/></svg>','none')}${btn('wa',i,'<img alt="" src="data:image/png;base64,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" style="width:44px;height:44px">','none')}`:`<button data-lot="make" data-i="${i}" style="padding:10px 14px;border:0;border-radius:10px;background:#1a237e;color:#fff">Make lot</button>`}</div>`).join(''):(lotDay?'<p>No lots on this date.</p>':'<p>No lots yet.</p>'));
+};
+function askRef(i){
+  pop('<form id="fl" style="display:grid;gap:10px"><input name="ref" placeholder="Reference number" pattern="[Cc][0-9]+" required><button>Save</button><button type="button" data-do="close">Cancel</button></form>');
+  $('fl').onsubmit=ev=>{ev.preventDefault();const ref=new FormData(ev.target).get('ref').trim().toUpperCase();lots[i].try=ref;save('lots',lots);$('pop').hidden=true;
+    location.href='app://lot?do=add&data='+encodeURIComponent(JSON.stringify({...lots[i],ref}))};
+}
+function lotAction(act,i){
+  const l=page.t==='summary'?load('summary',{list:[]}).list[i]:lots[i];
+  if(act==='all'){lotDay='';return render()}
+  if(act==='make')return pop(`If this lot was already paid, making it again pays twice. Check Reports on the portal first.<button data-lot="go" data-i="${i}">Not paid, make lot</button><button data-do="close">Cancel</button>`);
+  if(act==='go'){
+    $('pop').hidden=true;
+    location.href='app://portal?lot='+encodeURIComponent(JSON.stringify(l.items.map(x=>({no:x.no,n:x.n}))))+'&total='+l.total;return;
+  }
+  if(act==='ref')return askRef(i);
+  if(act==='share'){
+    if(!l.ref)return askRef(i);
+    location.href='app://lot?do=share&ref='+l.ref+'&data='+encodeURIComponent(JSON.stringify(l));return;
+  }
+  location.href='app://lot?do='+act+'&data='+encodeURIComponent(JSON.stringify(l));
+}
+// Reads the portal's Excel report; the app draws the PDF from this.
+function lotSheet(b64,ref){
+  const wb=XLSX.read(b64,{type:'base64',raw:true});
+  const g=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c).replace(/\s+/g,' ').trim()));
+  const h=g.findIndex(r=>r.some(c=>/RD Account\s*Number/i.test(c)));
+  const end=g.findIndex((r,i)=>i>h&&r.some(c=>/E-Banking Ref No/i.test(c)));
+  if(h<0||end<0)return null;
+  const acc=g[h].findIndex(c=>/RD Account\s*Number/i.test(c));
+  const data=g.slice(h+1,end).filter(r=>r[acc]);
+  const cols=g[h].map((c,i)=>i).filter(i=>g[h][i]);
+  const total=(g.slice(end+1).find(r=>r.some(Boolean))||[]).filter(Boolean).pop()||'';
+  const l=lots.find(l=>l.ref===ref),n=Math.round(+total.replace(/,/g,''));
+  if(l&&n&&l.total!==n){l.total=n;save('lots',lots);render()}
+  return {top:g.slice(0,h).map(r=>r.filter(Boolean)).filter(r=>r.length),
+    head:cols.map(i=>g[h][i]),rows:data.map(r=>cols.map(i=>r[i])),total};
+}
+// A report downloaded for a lot that is not in the list yet.
+function lotFound(ref){
+  if(lots.some(l=>l.ref===ref))return;
+  const t=lots.find(l=>!l.ref&&l.try===ref);
+  if(t){t.ref=ref;delete t.try;save('lots',lots);toSheet(t);render();return}
+  lots.unshift({ref,date:new Date().toLocaleDateString('en-CA'),items:[],total:0});save('lots',lots);render();
+}
+// Groups the Excel rows of a From-To report by reference number.
+function showSummary(b64){
+  const wb=XLSX.read(b64,{type:'base64',raw:true});
+  const g=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c).replace(/\s+/g,' ').trim()));
+  const h=g.findIndex(r=>r.some(c=>/RD Account\s*Number/i.test(c)));
+  if(h<0)return pop('Failed: could not read the report.<button data-do="close">OK</button>');
+  const at=re=>g[h].findIndex(c=>re.test(c));
+  const ref=at(/Ref\s*No/i),amt=at(/Total\s*Deposit/i),when=at(/Created/i),found={};
+  g.slice(h+1).forEach(r=>{
+    const k=String(r[ref]).replace(/\s/g,'');
+    if(!/^C\d+$/.test(k)||!r[at(/RD Account\s*Number/i)])return;
+    const d=/(\d{1,2})-([A-Za-z]{3})-\s?(\d{4})/.exec(r[when]),m=d?'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(d[2].toLowerCase())/3+1:0;
+    const l=found[k]=found[k]||{ref:k,date:d?`${d[3]}-${String(m).padStart(2,'0')}-${d[1].padStart(2,'0')}`:new Date().toLocaleDateString('en-CA'),items:[],total:0,count:0};
+    l.total+=parseFloat(String(r[amt]).replace(/,/g,''))||0;l.count++;
+  });
+  save('summary',{list:Object.values(found).sort((a,b)=>b.date.localeCompare(a.date))});
+  $('pop').hidden=true;go();page={t:'summary'};render();
+}
+function summaryPage(){
+  const list=load('summary',{list:[]}).list,all=list.reduce((a,l)=>a+l.total,0);
+  const btn=(act,i,text)=>`<button data-lot="${act}" data-i="${i}" style="padding:8px;border:0;border-radius:8px;background:#1a237e;color:#fff">${text}</button>`;
+  return `<h2 style="text-align:center;color:#1a237e">Lot Summary</h2><p><b>${list.length} lots, Rs. ${all}</b></p>`+
+  list.map((l,i)=>`<div style="display:flex;align-items:center;gap:6px;padding:12px 0;border-bottom:1px solid #ddd">
+    <div style="flex:1"><b>${esc(l.ref)}</b><br><small>${niceDate(l.date)} · ${l.count} a/c · Rs. ${l.total}</small></div>
+    ${btn('view',i,'View')}${btn('share',i,'Share')}${btn('wa',i,'WhatsApp')}</div>`).join('');
+}
+// Called by the app after payment: attach the reference to the lot just paid.
+function lotRef(ref,job){
+  const l=lots.find(l=>!l.ref&&l.items.length===job.length&&job.every(j=>l.items.some(x=>x.no===j.no&&x.n===j.n)));
+  if(l){l.ref=ref;save('lots',lots);toSheet(l);render()}
+}
+$('app').addEventListener('change',e=>{
+  if(e.target.dataset.day!==undefined){lotDay=e.target.value;return render()}
+  const i=e.target.dataset.date;
+  if(i!==undefined&&e.target.value){lots[+i].date=e.target.value;lots[+i].dateSet=true;save('lots',lots);render()}
+});
+const copy=l=>{try{navigator.clipboard.writeText(l.items.map(x=>x.no).join(',')).catch(()=>{})}catch(e){}};
+
+function card(G,key,color,label,amount=true){
+  return `<div class="card ${color}"><b>${label}</b><div class="row"><div class="box"><strong>${G[key].length}</strong>No. of Accounts</div>${amount?`<div class="box"><strong>${money(sum(G[key]))}</strong>Total Amount</div>`:''}<button data-view="${key}" data-label="${label}">👁<br>View</button></div></div>`;
+}
+function render(){
+  const full=!!page;
+  document.querySelector('header').hidden=$('nav').hidden=$('status').hidden=full;
+  $('add').hidden=full||tab!=='Home'||!!shown;
+  if(page){
+    $('view').innerHTML=page.t==='detail'?detail():page.t==='lot'?lotPage():page.t==='summary'?summaryPage():lotsPage();
+    if(page.t==='lot'){lotRows();$('lq').oninput=e=>{q=e.target.value.toLowerCase();lotRows()};$('fl').onchange=e=>{filter=e.target.value;lotRows()};$('so').onchange=e=>{order=e.target.value;lotRows()}}
+    if(page.t==='detail')$('cm').onchange=e=>{page.m=e.target.value;render()};
+    return;
+  }
+  const G=groups();let h='';
+  $('title').textContent=shown?shown.label:tab;
+  if(shown)h=list(G[shown.key]);
+  else if(tab==='Home')h=`<h2>Account Summary</h2><div class="card n"><div class="row"><div class="box"><strong>${G.all.length}</strong>No. of Accounts</div><div class="box"><strong>${money(sum(G.all,'den'))}</strong>Total Amount</div></div></div>`
+    +'<h2>First Half Summary</h2>'+card(G,'p1','y','Pending')+card(G,'d1','g','Deposited')
+    +'<h2>Second Half Summary</h2>'+card(G,'p2','y','Pending')+card(G,'d2','g','Deposited')
+    +'<h2>Defaulters Summary</h2>'+card(G,'def','r','All Accounts')+card(G,'freeze','r','About to freeze (6th month due)')
+    +'<h2>Maturity Summary</h2>'+card(G,'mat','g','All Accounts',false)
+    +'<h2>Advanced Paid Summary</h2>'+card(G,'adv','b','All Accounts',false)
+    +'<h2>New Accounts Summary <small>(3 months)</small></h2>'+card(G,'fresh','r','All Accounts');
+  else if(tab==='Accounts')h='<input id="q" placeholder="Search name or account no."><div id="res">'+list(G.all)+'</div>';
+  else if(tab==='Groups'){
+    const m={};G.all.forEach(a=>(m[a.name]??=[]).push(a));
+    h=Object.keys(m).sort().map(n=>`<details class="item" style="display:block"><summary><b style="display:inline">${esc(n)}</b> (${m[n].length}) ${money(sum(m[n]))}</summary>${list(m[n])}</details>`).join('');
+  }
+  else if(tab==='Collections'){
+    const m=iso(new Date()).slice(0,7),mine=a=>(coll[a.no]||[]).filter(c=>c.d.startsWith(m));
+    const c=G.all.filter(a=>mine(a).length);
+    h=`<h2>This month: ${money(c.reduce((t,a)=>t+sum(mine(a),'a'),0))}</h2>`+list(c);
+  }
+  else h='<button class="wide" data-do="sync">Refresh from sheet</button><button class="wide" data-do="portal">Open agent portal</button><button class="wide" data-do="getreport">Download lot report</button><button class="wide" data-do="summary">Lot summary</button><button class="wide" data-do="addacc">Add account</button><button class="wide" data-do="api">Set up saving to sheet</button><p>'+(api.url?queue.length+' records waiting to be saved. '+esc(lastError):'Saving to sheet is not set up yet.')+'</p>';
+  $('view').innerHTML=h;
+  if($('q'))$('q').oninput=e=>{const s=e.target.value.toLowerCase();$('res').innerHTML=list(G.all.filter(a=>(a.name+acno(a.no)+a.code).toLowerCase().includes(s)))};
+  $('nav').innerHTML=['Home','Accounts','Groups','Collections','Settings'].map(t=>`<button data-tab="${t}" class="${t===tab?'on':''}">${t}</button>`).join('');
+}
+
+const toSheet=l=>{if(l.id&&l.items.length)send([{type:'lot',id:l.id,date:l.date,items:l.items,ref:l.ref}])};
+// Brings paid lots back from the LotHistory tab, e.g. after a fresh install.
+function syncLots(){
+  const s=document.createElement('script');
+  window.onLots=res=>{
+    if(!res.table)return;
+    const col=res.table.cols.findIndex(c=>/ref/i.test(c.label||''));
+    if(col<0)return;
+    const found={};
+    res.table.rows.forEach(r=>{
+      const v=k=>String(r.c[k]?.f??r.c[k]?.v??''),id=v(0),ref=v(col).trim();
+      if(!/^LOT-/.test(id))return;
+      const d=/Date\((\d+),(\d+),(\d+)/.exec(String(r.c[1]?.v)),p=n=>String(n).padStart(2,'0');
+      const l=found[id]=found[id]||{id,ref:/^C\d+$/.test(ref)?ref:'',sheet:true,date:d?`${d[1]}-${p(+d[2]+1)}-${p(d[3])}`:v(1),items:[],total:0};
+      const num=k=>+v(k).replace(/,/g,'')||0;
+      l.items.push({no:acno(v(2)),name:v(3),den:num(4),n:num(5),reb:num(6),fee:num(7),amt:num(8),months:[]});
+      l.total+=num(8);
+    });
+    // The sheet wins. Lots made on this phone but not yet written there are kept.
+    const next=Object.values(found).map(n=>{
+      const old=lots.find(l=>l.id===n.id||(n.ref&&l.ref===n.ref));
+      if(!old)return n;
+      return {...n,ref:n.ref||old.ref||'',date:old.dateSet?old.date:n.date,dateSet:old.dateSet,
+        items:old.items.length?old.items:n.items};
+    });
+    const inSheet=l=>next.some(n=>n.id===l.id||(l.ref&&n.ref===l.ref));
+    lots=next.concat(lots.filter(l=>!l.sheet&&!inSheet(l)));
+    lots.sort((a,b)=>b.date.localeCompare(a.date));save('lots',lots);render();
+  };
+  s.onload=s.onerror=()=>s.remove();
+  s.src=`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?sheet=LotHistory&headers=1&tqx=responseHandler:onLots&t=${Date.now()}`;
+  document.body.appendChild(s);
+}
+function sync(){
+  syncLots();
+  $('status').textContent='Loading sheet…';
+  const s=document.createElement('script');
+  const fail=()=>{$('status').textContent='Could not load the sheet. '+(rows.length?'Showing saved data.':'Check internet and sharing, then refresh in Settings.')};
+  const timer=setTimeout(fail,15000);
+  window.onSheet=res=>{
+    clearTimeout(timer);
+    if(!res.table)return fail();
+    const head=res.table.cols.map(c=>(c.label||'').trim().toLowerCase());
+    const col=n=>head.indexOf(n);
+    const i={no:col('account no'),name:col('account name'),amt:col('denomination'),paid:col('month paid upto'),due:col('next rd installment due date')};
+    if(Object.values(i).includes(-1))return fail();
+    const num=v=>parseFloat(String(v).replace(/,/g,''))||0;
+    rows=res.table.rows.map(r=>{
+      const v=k=>r.c[i[k]]?.v??'',f=k=>r.c[i[k]]?.f??v(k);
+      const o=n=>{const c=r.c[col(n)];return String(c?.f??c?.v??'')};
+      return {status:o('status').trim().toLowerCase(),code:o('short code'),mobile:o('mobile number'),opened:o('open date'),aslaas:o('aaslas'),no:String(v('no')),name:String(v('name')),amt:num(v('amt')),paid:num(f('paid')),due:String(v('due'))};
+    }).filter(r=>r.no&&r.status==='active');
+    save('rows',rows);
+    $('status').textContent=rows.length+' accounts loaded from sheet.';
+    render();
+  };
+  s.onerror=()=>{clearTimeout(timer);fail()};
+  s.onload=()=>s.remove();
+  s.src=`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?sheet=Accounts&headers=1&tqx=responseHandler:onSheet&t=${Date.now()}`;
+  document.body.appendChild(s);
+}
+
+const fields=(id,h)=>pop(`<form id="${id}" style="display:grid;gap:10px">${h}<button>Save</button><button type="button" data-do="close">Cancel</button></form>`);
+$('app').onclick=e=>{
+  const open=e.target.closest('[data-open]');
+  if(open){go();page={t:'detail',no:open.dataset.open,y:5,m:iso(new Date()).slice(0,7),back:null};render();scrollTo(0,0);return}
+  const b=e.target.closest('button,b[data-lot]');if(!b)return;
+  const d=b.dataset,w=d.do;
+  if(d.tab){if(d.tab!==tab||shown){go();tab=d.tab;shown=null}}
+  else if(d.view)go(),shown={key:d.view,label:d.label};
+  else if('back'in d)shown=null;
+  else if(d.year){page.y=Math.min(10,Math.max(1,page.y+ +d.year))}
+  else if(d.del){
+    const [c]=coll[page.no].splice(+d.del,1);save('coll',coll);
+    if(c.id)send([{type:'uncollect',id:c.id}]);
+  }
+  else if(d.fee||d.inst){
+    const a=find(page.no),top=$('rem').scrollTop,y=scrollY;
+    if(d.fee){(lf[a.no]??={})[d.fee]=!lf[a.no][d.fee];save('lf',lf)}
+    else{
+      const x=schedule(a).find(x=>x.m===d.inst),today=iso(new Date());
+      const c={id:uid(),a:a.den+(x.on?x.fee:0),d:today,for:x.m,fee:x.fee,by:x.fee?(x.on?'Customer':'Me'):''};
+      (coll[a.no]??=[]).push(c);save('coll',coll);page.m=today.slice(0,7);
+      send([{type:'collect',id:c.id,date:today,no:acno(a.no),amount:c.a,fee:x.fee,lot:lotOf(acno(a.no),x.m)?.id||''}]);
+    }
+    render();$('rem').scrollTop=top;scrollTo(0,y);return;
+  }
+  else if(w==='call'){
+    const a=find(page.no),num=(a.mobile||'').replace(/\D/g,'').slice(-10);
+    if(num.length===10)return location.href='tel:+91'+num;
+    fields('fm','<b>Add mobile number</b><input name="mobile" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number" required>');
+    $('fm').onsubmit=ev=>{ev.preventDefault();$('pop').hidden=true;askMobile(a,new FormData(ev.target).get('mobile'))};return;
+  }
+  else if(d.lot){lotAction(d.lot,+d.i);return}
+  else if(d.copy){copy(lots[+d.copy]);return}
+  else if(d.step){
+    const a=find(d.no),c=(sel[d.no]||0)+ +d.step;
+    if(+d.step>0&&lotTotal()+a.den>20000)return pop('Oops lots cannot be more than 20,000.00<button data-do="close">OK</button>');
+    if(c>0)sel[d.no]=c;else delete sel[d.no];
+    return lotRows();
+  }
+  else if(w==='close'){$('pop').hidden=true;return}
+  else if(b.id==='add')return pop('<button data-do="create">Create Lot</button><button data-do="lots">View Lot</button><button data-do="aslaas">Update Aaslas number</button><button data-do="close">Cancel</button>');
+  else if(w==='create'){$('pop').hidden=true;go();page={t:'lot'}}
+  else if(w==='lots'){$('pop').hidden=true;go();page={t:'lots'}}
+  else if(w==='clear'){sel={};return lotRows()}
+  else if(w==='allu'){q='';filter='all';order=''}
+  else if(w==='start'){
+    const picked=accounts().filter(a=>sel[a.no]);
+    if(!picked.length)return pop('Select at least one account.<button data-do="close">OK</button>');
+    const lot=makeLot(picked);
+    lots.unshift(lot);save('lots',lots);
+    copy(lot);sel={};page={t:'lots'};render();
+    const job=lot.items.map(x=>({no:x.no,n:x.n}));
+    return location.href='app://portal?lot='+encodeURIComponent(JSON.stringify(job))+'&total='+lot.total;
+  }
+  else if(w==='aslaas'){$('pop').hidden=true;return showAslaas([],[])}
+  else if(w==='sync')return sync();
+  else if(w==='portal')return location.href='app://portal';
+  else if(w==='summary'){
+    const t=new Date().toLocaleDateString('en-CA');
+    pop(`<form id="fs" style="display:grid;gap:10px"><label>From <input type="date" name="from" value="${t}" required></label><label>To <input type="date" name="to" value="${t}" required></label><button>Get summary</button>${load('summary',null)?'<button type="button" id="ls">Show last summary</button>':''}<button type="button" data-do="close">Cancel</button></form>`);
+    const open=()=>{$('pop').hidden=true;go();page={t:'summary'};render()};
+    if($('ls'))$('ls').onclick=e=>{e.stopPropagation();open()};
+    $('fs').onsubmit=ev=>{
+      ev.preventDefault();
+      const f=new FormData(ev.target),a=f.get('from'),b=f.get('to');
+      $('pop').hidden=true;
+      location.href='app://portal?summary=1&from='+(a<b?a:b)+'&to='+(a<b?b:a);
+    };return;
+  }
+  else if(w==='getreport'){
+    pop('<form id="fr" style="display:grid;gap:10px"><input name="ref" placeholder="Reference number, e.g. C358916395" pattern="[Cc][0-9]+" required><label>Payment date <input type="date" name="day" value="'+new Date().toLocaleDateString('en-CA')+'" required></label><button>Download</button><button type="button" data-do="close">Cancel</button></form>');
+    $('fr').onsubmit=ev=>{
+      ev.preventDefault();
+      const ref=new FormData(ev.target).get('ref').trim().toUpperCase();
+      $('pop').hidden=true;location.href='app://portal?report='+ref+'&day='+new FormData(ev.target).get('day');
+    };return;
+  }
+  else if(w==='edit'){
+    const a=find(page.no);
+    fields('fe',`<input name="mobile" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile number" value="${esc(a.mobile)}" required>`);
+    $('fe').onsubmit=ev=>{ev.preventDefault();$('pop').hidden=true;askMobile(a,new FormData(ev.target).get('mobile'))};return;
+  }
+  else if(w==='api'){
+    fields('fs',`<input name="url" type="url" placeholder="Script web app URL" value="${esc(api.url||'')}" required><input name="key" placeholder="Secret key" value="${esc(api.key||'')}" required>`);
+    $('fs').onsubmit=ev=>{ev.preventDefault();api=Object.fromEntries(new FormData(ev.target));save('api2',api);$('pop').hidden=true;flush();render()};return;
+  }
+  else if(w==='addacc'){
+    fields('fa','<input name="no" placeholder="Account no." required><input name="name" placeholder="Name" required><input name="amt" type="number" min="1" placeholder="Monthly amount" required><input name="due" type="date" required>');
+    $('fa').onsubmit=ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target)),[y,m,da]=f.due.split('-');extra.push({...f,amt:+f.amt,paid:1,due:`Date(${y},${m-1},${da})`});save('extra',extra);$('pop').hidden=true;render()};return;
+  }
+  else if(w==='wa'||b.id==='wa'){
+    const G=groups(),a=page&&find(page.no),m=a?(a.mobile||'').replace(/\D/g,''):'';
+    const text=a?`${a.name}, RD ${acno(a.no)}: ₹${a.den}, due ${iso(a.d)}`:`Pending 1st half: ${G.p1.length}\nPending 2nd half: ${G.p2.length}\nDefaulters: ${G.def.length}`;
+    return location.href=`https://wa.me/${m.length===10?'91'+m:m}?text=${encodeURIComponent(text)}`;
+  }
+  else return;
+  render();if(!d.year&&!d.del)scrollTo(0,0);
+};
+const stack=[];
+function go(){stack.push({tab,shown,page});history.pushState(null,'')}
+onpopstate=()=>{
+  if($('asv')){$('asv').remove();return}
+  if(!$('pop').hidden){$('pop').hidden=true;history.pushState(null,'');return}
+  const v=stack.pop();if(!v)return;
+  ({tab,shown,page}=v);render();
+};
+render();sync();flush();addEventListener('online',flush);
+
+// Screen for accounts the portal says have no Aaslas number.
+function showAslaas(list,job){
+  const d=document.createElement('div'),box='width:100%;padding:14px;margin-top:8px;box-sizing:border-box';
+  d.style.cssText='position:fixed;inset:0;z-index:999;background:#fff;color:#111;overflow:auto;padding:16px';
+  const card=no=>`<div class="ac" style="background:#f1f2f6;border-radius:12px;padding:14px;margin-bottom:14px">`+
+    (no?`<b>Account number: ${esc(no)}</b><input type="hidden" class="no" value="${esc(no)}">`
+       :`<input class="no" inputmode="numeric" pattern="[0-9]{11,12}" placeholder="Account number" required style="${box}">`)+
+    `<input class="as" inputmode="numeric" placeholder="Enter Aaslas number" required style="${box}">`+
+    `<button type="button" class="del" style="${box};background:#c62828;color:#fff;border:0;border-radius:8px">Delete</button></div>`;
+  d.innerHTML='<button type="button" id="ab">← Go back</button><h2>Update Aaslas</h2><p>Enter Aaslas for each account, then update on India Post.</p><form><div id="al">'+
+    (list.length?list:['']).map(card).join('')+'</div>'+
+    (list.length?'':`<button type="button" id="am" style="${box}">+ Add another account</button>`)+
+    `<button style="${box};background:#1976d2;color:#fff;border:0;border-radius:8px">Update Aaslas on site</button></form>`;
+  d.id='asv';
+  document.body.appendChild(d);
+  history.pushState(null,'');
+  d.querySelector('#ab').onclick=()=>history.back();
+  d.querySelector('#al').onclick=e=>{
+    if(!e.target.classList.contains('del'))return;
+    const c=e.target.closest('.ac');
+    if(d.querySelectorAll('.ac').length>1)c.remove();
+    else c.querySelectorAll('input:not([type=hidden])').forEach(x=>x.value='');
+  };
+  const more=d.querySelector('#am');
+  if(more)more.onclick=()=>d.querySelector('#al').insertAdjacentHTML('beforeend',card(''));
+  d.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const fix=[...d.querySelectorAll('.ac')].map(c=>({no:acno(c.querySelector('.no').value.trim()),a:c.querySelector('.as').value.trim()}));
+    d.remove();
+    location.href='app://portal?lot='+encodeURIComponent(JSON.stringify(job))+'&fix='+encodeURIComponent(JSON.stringify(fix));
+  };
+}
+// Called only after the portal says the record was inserted.
+function aslaasSaved(x){
+  rows.forEach(r=>{if(acno(r.no)===acno(x.no))r.aslaas=x.a});save('rows',rows);
+  send([{type:'aslaas',no:x.no,aslaas:x.a}]);render();
+}
+</script>
+</body>
+</html>

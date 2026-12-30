@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.example.myagent'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.example.myagent'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+}
+dependencies {
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

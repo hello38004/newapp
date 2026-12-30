@@ -1,0 +1,9 @@
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain>dopagent.indiapost.gov.in</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="@raw/dop_ca"/>
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
